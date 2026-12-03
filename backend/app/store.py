@@ -52,6 +52,33 @@ class Store:
         ).fetchone()
         return json.loads(row[0]) if row else []
 
+    @contextmanager
+    def write_all(self, modules):
+        """单个写事务内同时改多个模块的 JSON 记录。
+
+        领域流转（转正交割、预测签收、复核回写）需要原子地更新
+        model / flow_order / flow_note / review 等集合，因此提供
+        跨集合事务；yield 出 {module: records} 快照，调用方直接修改
+        列表，退出时统一 upsert 提交。
+        """
+        conn = self.connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            snapshots = {module: self.read(conn, module) for module in modules}
+            yield snapshots
+            for module, records in snapshots.items():
+                conn.execute(
+                    "INSERT INTO modules (name, records) VALUES (?, ?) "
+                    "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                    (module, json.dumps(records, ensure_ascii=False)),
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def module_names(self):
         return sorted(SEED_ROWS)
 
@@ -69,9 +96,14 @@ class Store:
     def overview(self):
         with closing(self.connect()) as db:
             modules = []
+            # 看板只展示 README 登记的 18 个业务模块；flow_* 是转正交割
+            # 领域的内部账本集合，不进业务概览。
+            seed_names = set(SEED_ROWS)
             for key, encoded in db.execute(
                 "SELECT name, records FROM modules ORDER BY name"
             ):
+                if key not in seed_names:
+                    continue
                 rows = json.loads(encoded)
                 modules.append(
                     dict(

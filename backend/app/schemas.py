@@ -19,6 +19,8 @@ class ActionResult(BaseModel):
     ok: bool
     message: str
     entry: dict[str, Any] | None = None
+    # 转正交割等跨对象动作会把交割单 / 申请单等领域回执放在 data 里。
+    data: dict[str, Any] | None = None
 
 
 class EntryPayload(BaseModel):
@@ -29,3 +31,10 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 试放转正 / 签收 / 重试 / 复核等流转动作的操作人与业务参数。
+    operator: str | None = None
+    actor: str | None = None
+    request_id: str | None = None
+    signoff_no: str | None = None
+    values: dict[str, Any] = Field(default_factory=dict)
+    data: dict[str, Any] = Field(default_factory=dict)

@@ -22,6 +22,13 @@
       </article>
     </div>
 
+    <!-- 模型版本页：试放转正与推理生效交割单 -->
+    <ModelPromotionPanel v-if="meta.key === 'model'" />
+    <!-- 预测结果页：签收/回执/重试/补领核对流转 -->
+    <PredictionFlowPanel v-else-if="meta.key === 'prediction'" />
+    <!-- 人工复核页：受理结果闸门与版本类目快照 -->
+    <ReviewFlowPanel v-else-if="meta.key === 'review'" />
+
     <p class="status-legend">
       <span v-for="item in statusSummary" :key="item.status" class="legend-item">
         {{ item.status }}：{{ item.count }}
@@ -104,6 +111,9 @@ import {
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import ModelPromotionPanel from '@/components/ModelPromotionPanel.vue'
+import PredictionFlowPanel from '@/components/PredictionFlowPanel.vue'
+import ReviewFlowPanel from '@/components/ReviewFlowPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -158,6 +168,8 @@ async function submitCreate() {
     if (!result.ok) throw new Error(result.message)
     showCreate.value = false
     await reload()
+    // 通用登记/动作可能驱动转正交割领域状态，通知内嵌流程面板刷新
+    window.dispatchEvent(new CustomEvent('flow-changed'))
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登记失败'
   } finally {
@@ -171,6 +183,7 @@ async function runAction(action: string, row: EntryRow) {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
+    window.dispatchEvent(new CustomEvent('flow-changed'))
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
